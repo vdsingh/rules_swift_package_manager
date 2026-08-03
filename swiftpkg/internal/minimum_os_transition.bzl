@@ -24,6 +24,16 @@ _MINIMUM_OS_CONFIG_BY_PLATFORM_TYPE = minimum_os_platforms.by_platform()
 # _MINIMUM_OS_OPTIONS explicitly if/when visionOS gets a dedicated flag.
 _MINIMUM_OS_OPTIONS = minimum_os_platforms.options()
 
+# Ami floor: never compile a SwiftPM package below this minimum OS. This keeps
+# back-deployment shims valid below their obsoletion OS (e.g. Perception's
+# `Bindable`, obsoleted at iOS 17) and reconciles min-OS graph inconsistencies
+# (a parent declaring a lower floor than a child, e.g. Firebase 10.x -> nanopb)
+# without editing upstream manifests. iOS must stay below 17 so the Perception
+# back-port remains compilable.
+_MINIMUM_OS_FLOOR_BY_PLATFORM_TYPE = {
+    "ios": "16.0",
+}
+
 def _transition_outputs(settings, attr):
     outputs = {
         option: settings[option]
@@ -43,6 +53,10 @@ def _transition_outputs(settings, attr):
             attr_name,
             platform_type,
         ))
+
+    floor = _MINIMUM_OS_FLOOR_BY_PLATFORM_TYPE.get(platform_type)
+    if floor and _version_tuple(floor) > _version_tuple(minimum_os):
+        minimum_os = floor
 
     import_error = _import_error(
         target_name = getattr(attr, "name", "<unknown>"),
